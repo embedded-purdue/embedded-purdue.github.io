@@ -169,7 +169,7 @@
   {
     "slug": "intellithings",
     "title": "IntelliThings",
-    "description": "An AIoT smart home where ESP32-C6 sensor nodes track the environment and presence while an LLM agent reasons over the data and controls the home through Home Assistant and MCP—no hand-written automation rules.",
+    "description": "An AIoT smart home where ESP32-C6 sensor nodes feed an LLM agent that reads the whole home through Home Assistant and MCP and tells each room, in plain language, what's going on and what to do.",
     "technologies": [
       "ESP32",
       "Rust",
@@ -180,9 +180,14 @@
     ],
     "status": "Active",
     "icon": "house",
-    "image": "/projects/intellithings/intellithings-1.jpg",
+    "image": "/projects/intellithings/intellithings-cover.jpg",
     "images": [
-      "/projects/intellithings/intellithings-1.jpg"
+      "/projects/intellithings/intellithings-cover.jpg",
+      "/projects/intellithings/intellithings-1.jpg",
+      "/projects/intellithings/intellithings-2.jpg",
+      "/projects/intellithings/intellithings-3.jpg",
+      "/projects/intellithings/intellithings-4.jpg",
+      "/projects/intellithings/intellithings-5.jpg"
     ],
     "pm": "Yao Yang, Rakshita Gupta",
     "pms": [
