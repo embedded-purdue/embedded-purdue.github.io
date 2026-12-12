@@ -212,6 +212,18 @@
     "active": true
   },
   {
+    "name": "Ishika Pandurangam",
+    "role": "Outreach Committee",
+    "roles": [
+      "Outreach Committee"
+    ],
+    "level": "pm",
+    "section": "committee",
+    "image": "/team/ishika-pandurangam.jpg",
+    "order": 280,
+    "active": true
+  },
+  {
     "name": "Zachary DeNeve",
     "role": "PM • IRLTSPICE",
     "roles": [
@@ -329,18 +341,6 @@
     "section": "pm",
     "image": "/team/ekansh_agrawal_tars.webp",
     "order": 400,
-    "active": true
-  },
-  {
-    "name": "Ishika Pandurangam",
-    "role": "Outreach Committee",
-    "roles": [
-      "Outreach Committee"
-    ],
-    "level": "pm",
-    "section": "committee",
-    "image": "/team/ishika-pandurangam.jpg",
-    "order": 280,
     "active": true
   }
 ]
