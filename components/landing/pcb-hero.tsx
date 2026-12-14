@@ -715,8 +715,7 @@ export function PcbHero() {
     let dpr = 1
     let cssWidth = 1
     let cssHeight = 1
-    let scaleX = 1
-    let scaleY = 1
+    let scale = 1
     let renderOffsetX = 0
     let renderOffsetY = 0
     let logoImage: HTMLImageElement | null = null
@@ -864,19 +863,11 @@ export function PcbHero() {
       // Match the canvas's stable viewport height, including mobile browser chrome.
       cssHeight = Math.max(1, canvas.getBoundingClientRect().height)
 
-      // Size the scene so the logo fits the browser width with a little
-      // horizontal breathing room, keeping its aspect ratio. Reserving margin
-      // (like the vertical scale below) keeps the leading/trailing dots from
-      // being clipped at the edges. When the viewport is too short to fit the
-      // logo at that width, fall back to a height-driven scale so it is never
-      // clipped top or bottom.
-      const widthScale = (cssWidth * .88) / LOGO.width
-      const heightScale = (cssHeight * .82) / LOGO.height
-      const scale = Math.min(widthScale, heightScale)
-      scaleX = scale
-      scaleY = scale
-      // The logo sits at the center of the VW×VH scene, so centering the scene
-      // in the canvas centers the logo both horizontally and vertically.
+      // Fit the whole board on desktop and keep the wordmark legible on phones.
+      // Reserve space for the header in the shorter, settled hero.
+      const heroHeight = Math.max(500, Math.min(cssHeight * .66, 600))
+      const widthScale = Math.min(cssWidth * .88 / LOGO.width, (cssWidth + 160) / VW)
+      scale = Math.min(widthScale, Math.min(cssHeight, heroHeight - 68) * .64 / LOGO.height)
       renderOffsetX = (cssWidth - VW * scale) / 2
       renderOffsetY = (cssHeight - VH * scale) / 2
 
@@ -922,7 +913,7 @@ export function PcbHero() {
       groups.forEach((group) => {
         if (group.spec.side !== "top" && group.spec.side !== "bottom") return
         const top = group.spec.side === "top"
-        const edgeY = top ? -renderOffsetY / scaleY - 12 : VH + renderOffsetY / scaleY + 12
+        const edgeY = top ? -renderOffsetY / scale - 12 : VH + renderOffsetY / scale + 12
 
         group.branches.forEach((branch) => {
           const progress = smoothstep((time - branch.start) / .78)
@@ -1219,7 +1210,7 @@ export function PcbHero() {
 
       context.save()
       context.translate(renderOffsetX, renderOffsetY)
-      context.scale(scaleX, scaleY)
+      context.scale(scale, scale)
 
       const focusIn = smoothstep((time - .78) / .52)
       const focusOut = smoothstep((time - lockStart) / .66)
@@ -1234,6 +1225,15 @@ export function PcbHero() {
       drawAuxiliaryNetwork(time)
       drawNetwork(time)
       drawPorts(time)
+      // Subdue the traces behind the mark as it lights up.
+      const shade = context.createRadialGradient(VW / 2, VH / 2, 120, VW / 2, VH / 2, 650)
+      shade.addColorStop(0, "rgba(0,0,0,.78)")
+      shade.addColorStop(1, "rgba(0,0,0,0)")
+      context.save()
+      context.globalAlpha = smoothstep((time - .78) / .52)
+      context.fillStyle = shade
+      context.fillRect(0, 0, VW, VH)
+      context.restore()
       drawLogoFormation(time)
       drawLogoLock(time)
       drawLockSweep(time)
@@ -1346,18 +1346,21 @@ export function PcbHero() {
     <>
       <section
         ref={heroRef}
-        className={`relative isolate overflow-hidden bg-black transition-all duration-[850ms] ease-[cubic-bezier(.22,1,.36,1)] ${
-          settled
-            ? "h-[min(66svh,600px)] min-h-[500px]"
-            : "h-[100svh] min-h-[100svh]"
-        }`}
+        className="relative z-10 h-[min(66svh,600px)] min-h-[500px] bg-black"
       >
-        <canvas
-          ref={canvasRef}
-          className="pointer-events-none absolute left-0 z-[1] h-[100svh] w-full -translate-y-1/2 transition-[top] duration-[850ms] ease-[cubic-bezier(.22,1,.36,1)]"
-          style={{ top: settled ? "calc(50% + 34px)" : "50%" }}
-          aria-hidden="true"
-        />
+        <div
+          data-pcb-overlay
+          className={`absolute inset-x-0 top-0 overflow-hidden bg-black transition-[height] duration-[850ms] ease-[cubic-bezier(.22,1,.36,1)] ${
+            settled ? "h-full" : "h-[100svh]"
+          }`}
+        >
+          <canvas
+            ref={canvasRef}
+            className="pointer-events-none absolute left-0 h-[100svh] w-full -translate-y-1/2 transition-[top] duration-[850ms] ease-[cubic-bezier(.22,1,.36,1)]"
+            style={{ top: settled ? "calc(50% + 34px)" : "50%" }}
+            aria-hidden="true"
+          />
+        </div>
       </section>
 
       <section

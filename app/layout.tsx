@@ -38,7 +38,7 @@ export const metadata: Metadata = {
 const landingFrameScript = `
 (function () {
   var root = document.documentElement;
-  var posterKey = "esap-landing-final-poster-v16";
+  var posterKey = "esap-landing-final-poster-v17";
   var seenKey = "esap-landing-animation-seen";
   var currentShell = null;
   var captureToken = 0;
@@ -137,6 +137,7 @@ const landingFrameScript = `
       sessionStorage.removeItem("esap-landing-final-poster-v13");
       sessionStorage.removeItem("esap-landing-final-poster-v14");
       sessionStorage.removeItem("esap-landing-final-poster-v15");
+      sessionStorage.removeItem("esap-landing-final-poster-v16");
       sessionStorage.removeItem("esap-landing-reload-scroll-y");
     } catch (e) {}
   }
@@ -242,12 +243,13 @@ html[data-esap-return-poster="1"] [data-landing-shell] {
 
 html[data-esap-return-poster="1"] [data-landing-shell] > section:first-of-type {
   height: min(66svh, 600px) !important;
+  overflow: hidden !important;
   min-height: 500px !important;
   transition: none !important;
 }
 
-html[data-esap-return-poster="1"] [data-landing-shell] > section:first-of-type canvas {
-  visibility: hidden !important;
+html[data-esap-return-poster="1"] [data-landing-shell] > section:first-of-type [data-pcb-overlay] {
+  display: none !important;
 }
 
 html[data-esap-return-poster="1"] [data-landing-shell] > section:first-of-type::before {

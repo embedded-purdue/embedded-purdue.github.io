@@ -5,7 +5,7 @@ import vm from 'node:vm'
 
 const layout = readFileSync(new URL('../app/layout.tsx', import.meta.url), 'utf8')
 const script = layout.match(/const landingFrameScript = `([\s\S]*?)`;/)[1]
-const posterKey = 'esap-landing-final-poster-v16'
+const posterKey = 'esap-landing-final-poster-v17'
 
 function preview({ path = '/', cached = null } = {}) {
   const storage = new Map(cached ? [[posterKey, cached]] : [])
