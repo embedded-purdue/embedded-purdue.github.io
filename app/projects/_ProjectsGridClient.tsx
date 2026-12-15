@@ -4,7 +4,7 @@ import type { ChangeEvent } from "react"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
-import { ArrowRight, ArrowUpRight, ChevronDown, Search, X } from "lucide-react"
+import { Pause, Play, ArrowRight, ArrowUpRight, ChevronDown, Search, X } from "lucide-react"
 
 import {
   DropdownMenu,
@@ -167,16 +167,95 @@ function SelectDropdown({
 function ProjectBench({ projects }: { projects: Project[] }) {
   const surface = useRef<HTMLDivElement>(null)
   const drag = useRef<{ x: number; scroll: number; moved: boolean } | null>(null)
+  const [paused, setPaused] = useState(false)
+  const [overflow, setOverflow] = useState(false)
+  const [reduced, setReduced] = useState(false)
+  const interacting = useRef(false)
+  const resumeAt = useRef(0)
+  const delay = () => {
+    resumeAt.current = performance.now() + 2500
+  }
+
+  useEffect(() => {
+    const node = surface.current!
+    const track = node.firstElementChild as HTMLElement
+    const motion = window.matchMedia("(prefers-reduced-motion: reduce)")
+    const update = () => setReduced(motion.matches)
+    update()
+    motion.addEventListener("change", update)
+    const resize = new ResizeObserver(() => setOverflow(track.offsetWidth > node.clientWidth))
+    resize.observe(node)
+    resize.observe(track)
+    return () => {
+      resize.disconnect()
+      motion.removeEventListener("change", update)
+    }
+  }, [])
+
+  useEffect(() => {
+    const node = surface.current!
+    node.scrollTo({ left: 0, behavior: "instant" })
+  }, [projects])
+
+  const loop = overflow && !reduced
+  useEffect(() => {
+    if (!loop || paused) return
+    const node = surface.current!
+    let frame = 0
+    let last = performance.now()
+    let remainder = 0
+    const tick = (now: number) => {
+      const elapsed = Math.min(64, now - last)
+      last = now
+      if (
+        !interacting.current &&
+        now >= resumeAt.current &&
+        !node.querySelector(":focus-visible") &&
+        !node.matches(":focus-visible")
+      ) {
+        // Carry fractional pixels across frames so speed is independent of refresh rate.
+        remainder += elapsed * 0.022
+        const pixels = Math.floor(remainder)
+        if (pixels) {
+          remainder -= pixels
+          const width = node.firstElementChild!.getBoundingClientRect().width
+          node.scrollTo({ left: (node.scrollLeft + pixels) % width, behavior: "instant" })
+        }
+      }
+      frame = requestAnimationFrame(tick)
+    }
+    frame = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(frame)
+  }, [loop, paused])
+
   const pan = (direction: number) => {
     const node = surface.current
-    if (node) node.scrollBy({ left: direction * node.clientWidth * 0.8 })
+    if (!node) return
+    delay()
+    const step = direction * node.clientWidth * 0.8
+    if (loop) {
+      const width = node.firstElementChild!.getBoundingClientRect().width
+      if (node.scrollLeft + step < 0) node.scrollLeft += width
+      else if (node.scrollLeft >= width) node.scrollLeft -= width
+    }
+    node.scrollBy({ left: step, behavior: reduced ? "instant" : "smooth" })
   }
 
   return (
     <div className="bg-[#151614]">
       <div className="flex items-center justify-between border-b border-white/10 px-5 py-2 font-mono text-[10px] uppercase tracking-widest text-stone-300 sm:px-10">
-        Drag to explore · Select a build
+        Drag to explore
         <div className="flex">
+          {loop && (
+            <button
+              type="button"
+              aria-label={paused ? "Play carousel" : "Pause carousel"}
+              className="grid size-10 place-items-center border border-white/15 hover:text-amber-300"
+              onClick={() => setPaused((value) => !value)}
+            >
+              {paused ? <Play size={15} /> : <Pause size={15} />}
+            </button>
+          )}
           {[-1, 1].map((direction) => (
             <button
               key={direction}
@@ -194,9 +273,21 @@ function ProjectBench({ projects }: { projects: Project[] }) {
         role="region"
         aria-label="Scrollable project workbench"
         tabIndex={0}
-        className="cursor-grab select-none overflow-x-auto overscroll-x-contain active:cursor-grabbing motion-safe:scroll-smooth"
+        className="flex cursor-grab select-none overflow-x-auto overscroll-x-contain active:cursor-grabbing [scrollbar-width:none]"
+        onPointerEnter={(event) => {
+          if (event.pointerType === "mouse") interacting.current = true
+        }}
+        onPointerLeave={() => {
+          interacting.current = false
+        }}
+        onPointerUp={(event) => {
+          if (event.pointerType !== "mouse") interacting.current = false
+          delay()
+        }}
+        onWheel={delay}
         onDragStart={(event) => event.preventDefault()}
         onPointerDown={(event) => {
+          interacting.current = true
           drag.current = null
           if (event.pointerType === "mouse" && event.button === 0)
             drag.current = { x: event.clientX, scroll: event.currentTarget.scrollLeft, moved: false }
@@ -209,6 +300,8 @@ function ProjectBench({ projects }: { projects: Project[] }) {
           event.currentTarget.scrollTo({ left: start.scroll + start.x - event.clientX, behavior: "instant" })
         }}
         onPointerCancel={() => {
+          interacting.current = false
+          delay()
           drag.current = null
         }}
         onClickCapture={(event) => {
@@ -216,47 +309,52 @@ function ProjectBench({ projects }: { projects: Project[] }) {
           drag.current = null
         }}
       >
-        <div
-          className="grid w-max min-w-full grid-flow-col auto-cols-[min(72vw,310px)] justify-start gap-x-10 gap-y-9 p-8 pb-14 sm:p-12 sm:pb-20"
-          style={{
-            gridTemplateRows: projects.length > 3 ? "auto auto" : "auto",
-            backgroundImage: "radial-gradient(#393b36 1px,transparent 1px)",
-            backgroundSize: "18px 18px",
-          }}
-        >
-          {projects.map((project, index) => {
-            const { href, external } = resolveProjectHref(project)
-            return (
-              <a
-                key={project.slug}
-                href={href}
-                target={external ? "_blank" : undefined}
-                rel={external ? "noopener noreferrer" : undefined}
-                className="group relative block border border-stone-300 bg-[#ede9dd] p-2 text-stone-900 shadow-[0_12px_20px_#0007] transition-transform hover:z-10 hover:!rotate-0 hover:scale-[1.03] focus-visible:outline-amber-300"
-                style={{
-                  rotate: [-3, 2, 2, -1, -2, 3][index % 6] + "deg",
-                  top: Math.floor(index / 2) % 2 ? 24 : 0,
-                }}
-              >
-                <div className="relative aspect-[1.9] overflow-hidden bg-black">
-                  <ProjectCover
-                    source={resolveProjectImagePath(project.slug, project.images?.[0] || project.image)}
-                    title={project.title}
-                  />
-                </div>
-                <div className="flex items-center gap-3 px-1 pb-1 pt-3">
-                  <span className="bg-[#f4c64d] px-2 py-1 font-mono text-xs">
-                    {String(index + 1).padStart(2, "0")}
-                  </span>
-                  <span className="truncate text-lg font-semibold tracking-tight">
-                    {project.title.split(" (")[0]}
-                  </span>
-                  <ArrowUpRight size={16} className="ml-auto shrink-0" />
-                </div>
-              </a>
-            )
-          })}
-        </div>
+        {(loop ? [0, 1] : [0]).map((copy) => (
+          <div
+            key={copy}
+            aria-hidden={copy === 1 || undefined}
+            className="grid shrink-0 w-max min-w-full grid-flow-col auto-cols-[min(72vw,310px)] justify-start gap-x-10 gap-y-9 px-5 pt-8 pb-14 sm:pt-12 sm:pb-20"
+            style={{
+              gridTemplateRows: projects.length > 3 ? "auto auto" : "auto",
+              backgroundImage: "radial-gradient(#393b36 1px,transparent 1px)",
+              backgroundSize: "18px 18px",
+            }}
+          >
+            {projects.map((project, index) => {
+              const { href, external } = resolveProjectHref(project)
+              return (
+                <a
+                  key={project.slug}
+                  tabIndex={copy ? -1 : undefined}
+                  href={href}
+                  target={external ? "_blank" : undefined}
+                  rel={external ? "noopener noreferrer" : undefined}
+                  className="group relative block border border-stone-300 bg-[#ede9dd] p-2 text-stone-900 shadow-[0_12px_20px_#0007] transition-transform hover:z-10 hover:!rotate-0 hover:scale-[1.03] focus-visible:outline-amber-300"
+                  style={{
+                    rotate: [-3, 2, 2, -1, -2, 3][index % 6] + "deg",
+                    top: Math.floor(index / 2) % 2 ? 24 : 0,
+                  }}
+                >
+                  <div className="relative aspect-[1.9] overflow-hidden bg-black">
+                    <ProjectCover
+                      source={resolveProjectImagePath(project.slug, project.images?.[0] || project.image)}
+                      title={project.title}
+                    />
+                  </div>
+                  <div className="flex items-center gap-3 px-1 pb-1 pt-3">
+                    <span className="bg-[#f4c64d] px-2 py-1 font-mono text-xs">
+                      {String(index + 1).padStart(2, "0")}
+                    </span>
+                    <span className="truncate text-lg font-semibold tracking-tight">
+                      {project.title.split(" (")[0]}
+                    </span>
+                    <ArrowUpRight size={16} className="ml-auto shrink-0" />
+                  </div>
+                </a>
+              )
+            })}
+          </div>
+        ))}
       </div>
     </div>
   )
