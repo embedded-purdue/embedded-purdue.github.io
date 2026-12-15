@@ -28,9 +28,6 @@ function resolveBridge(pathname: string): Bridge | null {
   if (route === "/team") {
     return { eyebrow: "Next / Projects", title: "See the systems being built.", href: "/projects" }
   }
-  if (route === "/projects") {
-    return { eyebrow: "Next / Workshops", title: "Learn the tools behind the builds.", href: "/workshops" }
-  }
   if (route === "/workshops") {
     return { eyebrow: "Next / Sponsors", title: "Help put better tools in their hands.", href: "/sponsors" }
   }

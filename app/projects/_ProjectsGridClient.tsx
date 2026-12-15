@@ -52,7 +52,6 @@ function decodeTechs(raw: string) {
 
 function statusClass(status: string) {
   if (status === "Active") return "border-[#daa000]/50 bg-[#171409]/95 text-[#edc458]"
-  if (status === "Planned") return "border-[#7b87a3]/45 bg-[#0c0c0b]/95 text-[#bbc4d8]"
   return "border-white/[0.2] bg-[#0c0c0b]/90 text-[#c9c5be]"
 }
 
@@ -391,7 +390,7 @@ function ProjectIndex({ projects }: { projects: Project[] }) {
                 <td className="p-5">{project.semester || "—"}</td>
                 <td className="p-5">{project.pms?.join(", ") || project.pm || "—"}</td>
                 <td className="p-5">{project.technologies.join(", ")}</td>
-                <td className="p-5">{project.status}</td>
+                <td className="p-5">{project.status === "Planned" ? "—" : project.status}</td>
               </tr>
             )
           })}
@@ -407,7 +406,7 @@ export default function ProjectsGridClient({ projects }: { projects: Project[] }
   const pathname = usePathname()
   const searchParams = useSearchParams()
 
-  const selectedStatus = searchParams.get("status") ?? "all"
+  const selectedStatus = allStatuses.find((status) => status === searchParams.get("status")) ?? "all"
   const selectedTechs = useMemo(() => decodeTechs(searchParams.get("techs") ?? ""), [searchParams])
   const selectedSemester = searchParams.get("semester") ?? "all"
   const urlQuery = searchParams.get("q") ?? ""
@@ -589,11 +588,13 @@ export default function ProjectsGridClient({ projects }: { projects: Project[] }
                   <ProjectCover source={image} title={project.title} />
                   <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-black/10" />
                   <div className="absolute inset-x-0 top-0 flex items-center justify-between gap-3 p-4">
-                    <span className={`border px-2.5 py-1 font-mono text-[0.625rem] uppercase tracking-[0.12em] ${statusClass(project.status)}`}>
-                      {project.status}
-                    </span>
+                    {project.status !== "Planned" && (
+                      <span className={`border px-2.5 py-1 font-mono text-[0.625rem] uppercase tracking-[0.12em] ${statusClass(project.status)}`}>
+                        {project.status}
+                      </span>
+                    )}
                     {project.semester && (
-                      <span className="bg-black/85 px-2.5 py-1 font-mono text-[0.625rem] uppercase tracking-[0.1em] text-[#ccc7bf]">
+                      <span className="ml-auto bg-black/85 px-2.5 py-1 font-mono text-[0.625rem] uppercase tracking-[0.1em] text-[#ccc7bf]">
                         {project.semester}
                       </span>
                     )}

@@ -100,7 +100,7 @@ export const projects: Project[] = (projectEntries as ProjectEntry[]).map((proje
   };
 });
 
-export const allStatuses: Array<Project["status"]> = ["Active", "Planned", "Completed"];
+export const allStatuses: Array<Project["status"]> = ["Active", "Completed"];
 
 export function collectTechs(list: Project[]) {
   return Array.from(new Set(list.flatMap((p) => p.technologies))).sort((a, b) => a.localeCompare(b));
