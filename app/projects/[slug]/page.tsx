@@ -1,12 +1,14 @@
+import { isProjectWebsite } from "@/lib/project-website"
+import { existsSync } from "node:fs"
 import Link from "next/link"
 import { notFound } from "next/navigation"
-import { ArrowLeft, ArrowUpRight } from "lucide-react"
+import { ArrowLeft, ArrowRight, ArrowUpRight, Cpu } from "lucide-react"
 
 import { ProjectMediaCarousel } from "@/components/projects/project-media-carousel"
 import Markdown from "@/components/Markdown"
 import { SiteFooter } from "@/components/site/site-footer"
 import { SiteNavigation } from "@/components/site/site-navigation"
-import { SiteTelemetry } from "@/components/site/site-telemetry"
+
 import { resolveProjectImagePath } from "@/lib/project-media-path"
 import {
   getAdditionalMarkdown,
@@ -47,9 +49,11 @@ export default async function ProjectDetailPage({
   const fallback = DATA.find((project) => project.slug === slug)
   if (!meta && !fallback) return notFound()
 
-  const title = meta?.title ?? fallback?.title ?? slug
+  const title = meta?.title && meta.title !== slug ? meta.title : fallback?.title ?? slug
+  const website = fallback?.websiteUrl?.trim()
   const summary = (meta?.summary ?? fallback?.description) || undefined
-  const content = await loadMarkdown(slug)
+  const notes = (await loadMarkdown(slug))?.replace(/^# .+\r?\n+/, "").trim()
+  const content = notes && notes.toLowerCase() !== slug && notes !== "This page is currently being developed. Check back later for more information!" ? notes : null
   const extraPages = await getAdditionalMarkdown(slug)
 
   const postsMeta = await getProjectPosts(slug)
@@ -81,111 +85,89 @@ export default async function ProjectDetailPage({
   }>
 
   const media = await getProjectMedia(slug)
-  const mediaCount = media.images.length + media.videos.length + media.docs.length + media.files.length
+  const mediaCount = media.videos.length + media.docs.length + media.files.length
   const listedImages = (fallback?.images?.length ? fallback.images : fallback?.image ? [fallback.image] : [])
     .filter((image) => image !== "/projects/logo.png")
     .map((image) => resolveProjectImagePath(slug, image))
   const carouselImages = Array.from(new Set([...listedImages, ...media.images]))
-  const telemetry = [
-    { label: "State", value: fallback?.status ?? "Documented", detail: fallback?.semester ?? "project record", accent: true },
-    { label: "Lead", value: fallback?.pms?.length ? fallback.pms.join(", ") : fallback?.pm?.replace(/^PMs?:\s*/i, "") ?? "TBD", detail: "project manager" },
-    { label: "Media", value: mediaCount, detail: "artifacts indexed" },
-    { label: "Stack", value: fallback?.technologies.length ?? 0, detail: "technologies" },
-  ] as const
+    .filter((src) => !src.startsWith("/") || existsSync(`public${src}`))
+  const Icon = fallback?.icon ?? Cpu
+  const technologies = meta?.tags?.length ? meta.tags : fallback?.technologies ?? []
+  const next = DATA[(DATA.findIndex((project) => project.slug === slug) + 1) % DATA.length]
+  const label = "font-mono text-[0.68rem] uppercase tracking-[0.14em]"
 
   return (
     <div className="min-h-screen bg-[#0c0c0b] text-[#f3efe6]">
       <SiteNavigation />
-
       <main data-site-main>
-        <section className="border-b border-white/[0.08] bg-black">
-          <div className={`${WIDE_RAIL} lg:border-x lg:border-white/[0.06]`}>
-            <div className="grid lg:grid-cols-12">
-              <div className="border-b border-white/[0.08] px-5 py-10 sm:px-8 sm:py-12 lg:col-span-7 lg:min-h-[470px] lg:border-b-0 lg:border-r lg:px-12 lg:py-14 xl:px-16">
-                <div className="flex h-full flex-col justify-between gap-12">
-                  <div className="flex items-center justify-between gap-5">
-                    <Link
-                      href="/projects"
-                      className="inline-flex w-fit items-center gap-2 font-mono text-[0.58rem] uppercase tracking-[0.16em] text-[#aca8a1] transition-colors hover:text-[#f2c34f]"
-                    >
-                      <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-                      Project archive
-                    </Link>
-                    <span className="hidden font-mono text-[0.5rem] uppercase tracking-[0.15em] text-[#84817d] sm:block">
-                      Project record / {slug}
-                    </span>
-                  </div>
-
-                  <div>
-                    <p className="font-mono text-[0.6rem] uppercase tracking-[0.18em] text-[#918e89]">Project / {slug}</p>
-                    <h1 className="mt-4 max-w-5xl text-[clamp(3.35rem,6.4vw,6.7rem)] font-medium leading-[0.84] tracking-[-0.07em] text-[#f2eee5]">
-                      {title}
-                    </h1>
-                    {summary && (
-                      <p className="mt-6 max-w-3xl text-[clamp(1rem,1.3vw,1.18rem)] leading-8 text-[#b2aea8]">{summary}</p>
-                    )}
-                    {!!fallback?.technologies.length && (
-                      <div className="mt-6 flex flex-wrap gap-x-3 gap-y-2 border-t border-white/[0.07] pt-5">
-                        {fallback.technologies.slice(0, 7).map((technology) => (
-                          <span key={technology} className="font-mono text-[0.51rem] uppercase tracking-[0.12em] text-[#9c9893]">
-                            {technology}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-                  </div>
+        <section className="border-b border-white/10 bg-black">
+          <div className={`${WIDE_RAIL} lg:border-x lg:border-white/10`}>
+            <nav aria-label="Project navigation" className={`${label} flex items-center justify-between border-b border-white/10 px-5 py-5 text-[#ccc7bc] sm:px-10`}>
+              <Link href="/projects" className="flex items-center gap-2 hover:text-[#f2c34f]"><ArrowLeft size={16} /> All projects</Link>
+              {next && <Link href={`/projects/${next.slug}`} className="flex items-center gap-2 hover:text-[#f2c34f]">Next project <ArrowRight size={16} /></Link>}
+            </nav>
+            <div className="grid lg:grid-cols-2">
+              <div className="flex min-w-0 flex-col justify-center px-5 py-9 sm:px-10 lg:min-h-[480px] lg:py-14 xl:px-14">
+                <div className={`${label} flex items-center gap-4 text-[#f2c34f]`}>
+                  <span className="flex items-center gap-2"><span className="size-2 rounded-full bg-current" />{fallback?.status ?? "Documented"}</span>
+                  <span className="border-l border-white/25 pl-4 text-[#c6c1b8]">{fallback?.semester ?? meta?.semester}</span>
                 </div>
+                <h1 className="mt-6 text-balance text-[clamp(2.35rem,5.3vw,5.6rem)] font-medium leading-[1.02] tracking-[-0.06em] [overflow-wrap:anywhere]">{title}</h1>
+                {summary && <p className="mt-5 max-w-xl text-base leading-relaxed text-[#c2bfb9] xl:text-lg">{summary}</p>}
+                {website && isProjectWebsite(website) && (
+                  <a
+                    href={website}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="mt-6 inline-flex min-h-11 w-fit items-center gap-3 rounded-sm bg-[#f2c34f] px-5 text-sm font-medium text-black transition-colors hover:bg-[#ffda7a] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
+                  >
+                    Visit project website
+                    <ArrowUpRight size={17} aria-hidden="true" />
+                    <span className="sr-only"> (opens in a new tab)</span>
+                  </a>
+                )}
+                {!!fallback?.pms?.length && (
+                  <div className="mt-8 border-t border-white/15 pt-5">
+                    <p className={`${label} text-[#aaa59b]`}>Project {fallback.pms.length === 1 ? "lead" : "leads"}</p>
+                    <p className="mt-2">{fallback.pms.join(", ")}</p>
+                  </div>
+                )}
               </div>
-
-              <div className="relative min-h-[350px] overflow-hidden bg-[#080807] lg:col-span-5 lg:min-h-[470px]">
-                <ProjectMediaCarousel
-                  title={title}
-                  slug={slug}
-                  status={fallback?.status ?? "documented"}
-                  images={carouselImages}
-                />
-              </div>
-            </div>
-
-            <SiteTelemetry items={telemetry} variant="rail" />
-          </div>
-        </section>
-
-        <section className="border-b border-white/[0.08] bg-[#0c0c0b]">
-          <div className={`${WIDE_RAIL} lg:border-x lg:border-white/[0.06]`}>
-            <div className="grid lg:grid-cols-12">
-              <aside className="border-b border-white/[0.08] px-5 py-9 sm:px-8 sm:py-10 lg:col-span-3 lg:border-b-0 lg:border-r lg:px-10 lg:py-14">
-                <div className="lg:sticky lg:top-[108px]">
-                  <p className="font-mono text-[0.57rem] uppercase tracking-[0.17em] text-[#796f59]">01 / Project notes</p>
-                  <p className="mt-3 max-w-xs text-sm leading-6 text-[#9a9792]">
-                    Design notes, implementation details, build logs, and technical context from the project team.
-                  </p>
-                </div>
-              </aside>
-
-              <div className="px-5 py-11 sm:px-8 sm:py-12 lg:col-span-9 lg:px-12 lg:py-16 xl:px-16">
-                {content ? (
-                  <article data-site-markdown>
-                    <Markdown className="prose prose-invert max-w-none break-words" imageBase={`/projects/${slug}`}>
-                      {content}
-                    </Markdown>
-                  </article>
-                ) : (
-                  <article className="border-y border-white/[0.08] py-8">
-                    <p className="font-mono text-[0.56rem] uppercase tracking-[0.15em] text-[#9a9791]">Documentation pending</p>
-                    <p className="mt-2 text-lg text-[#b9b5ae]">This project page is currently being worked on.</p>
-                  </article>
+              <div className="relative aspect-[4/3] overflow-hidden bg-[#141411] lg:aspect-auto">
+                {carouselImages.length ? <ProjectMediaCarousel key={slug} title={title} images={carouselImages} /> : (
+                  <div className="absolute inset-0 grid place-items-center bg-[radial-gradient(#ffffff20_1px,transparent_1px)] bg-[size:20px_20px]">
+                    <Icon aria-hidden="true" className="size-1/2 text-[#e5b747]" strokeWidth={0.8} />
+                  </div>
                 )}
               </div>
             </div>
+            {!!technologies.length && (
+              <div className="flex flex-wrap items-center gap-2 border-t border-white/10 px-5 py-6 sm:px-10">
+                <h2 className={`${label} mr-5 w-full text-[#b9b4aa] sm:w-auto`}>Technologies</h2>
+                {technologies.map((tech) => <span key={tech} className="rounded-sm border border-white/15 bg-white/5 px-3 py-1.5 text-sm text-[#dedbd4]">{tech}</span>)}
+              </div>
+            )}
           </div>
         </section>
+
+        {content && (
+          <section className="border-b border-white/10">
+            <div className={`${WIDE_RAIL} grid gap-6 px-5 py-10 sm:px-10 lg:grid-cols-4 lg:border-x lg:border-white/10 lg:py-16`}>
+              <h2 className={`${label} pt-2 text-[#f2c34f]`}>Project notes</h2>
+              <article data-site-markdown className="min-w-0 max-w-[72ch] lg:col-span-3">
+                <Markdown className="prose prose-invert max-w-none break-words" imageBase={`/projects/${slug}`}>
+                  {content}
+                </Markdown>
+              </article>
+            </div>
+          </section>
+        )}
 
         {!!extraPages.length && (
           <section className="border-b border-white/[0.08] bg-black">
             <div className={`${WIDE_RAIL} lg:border-x lg:border-white/[0.06]`}>
               <div className="border-b border-white/[0.08] px-5 py-9 sm:px-8 sm:py-10 lg:px-12 lg:py-12 xl:px-16">
-                <p className="font-mono text-[0.57rem] uppercase tracking-[0.17em] text-[#796f59]">02 / Additional documentation</p>
+                <p className="font-mono text-[0.57rem] uppercase tracking-[0.17em] text-[#f2c34f]">Additional documentation</p>
               </div>
               <div className="divide-y divide-white/[0.08]">
                 {extraPages.map((page, index) => (
@@ -210,7 +192,7 @@ export default async function ProjectDetailPage({
           <section className="border-b border-white/[0.08] bg-[#0c0c0b]">
             <div className={`${WIDE_RAIL} lg:border-x lg:border-white/[0.06]`}>
               <div className="border-b border-white/[0.08] px-5 py-9 sm:px-8 sm:py-10 lg:px-12 lg:py-12 xl:px-16">
-                <p className="font-mono text-[0.57rem] uppercase tracking-[0.17em] text-[#796f59]">03 / Build log</p>
+                <p className="font-mono text-[0.57rem] uppercase tracking-[0.17em] text-[#f2c34f]">Build log</p>
               </div>
               <div className="divide-y divide-white/[0.08]">
                 {postsClean.map((post, index) => (
@@ -241,41 +223,11 @@ export default async function ProjectDetailPage({
             <div className={`${WIDE_RAIL} lg:border-x lg:border-white/[0.06]`}>
               <div className="flex items-end justify-between gap-6 border-b border-white/[0.08] px-5 py-9 sm:px-8 sm:py-10 lg:px-12 lg:py-12 xl:px-16">
                 <div>
-                  <p className="font-mono text-[0.57rem] uppercase tracking-[0.17em] text-[#796f59]">04 / Media</p>
+                  <p className="font-mono text-[0.57rem] uppercase tracking-[0.17em] text-[#f2c34f]">Media</p>
                   <h2 className="mt-2 text-[clamp(2.4rem,3.8vw,4rem)] font-medium tracking-[-0.055em] text-[#e8e2d8]">Project artifacts</h2>
                 </div>
-                <span className="font-mono text-[0.54rem] uppercase tracking-[0.14em] text-[#8f8c87]">{mediaCount} items</span>
+                <span className="font-mono text-[0.54rem] uppercase tracking-[0.14em] text-[#8f8c87]">{mediaCount} {mediaCount === 1 ? "item" : "items"}</span>
               </div>
-
-              {!!media.images.length && (
-                <div
-                  className={`grid gap-px bg-white/[0.08] ${
-                    media.images.length === 1 ? "grid-cols-1" : "sm:grid-cols-2 lg:grid-cols-3"
-                  }`}
-                >
-                  {media.images.map((src) => (
-                    <a
-                      key={src}
-                      href={src}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      data-site-lift="card"
-                      className={`group relative block overflow-hidden bg-black ${
-                        media.images.length === 1 ? "h-[clamp(300px,44vw,560px)]" : "h-64 lg:h-72"
-                      }`}
-                    >
-                      <img
-                        src={src}
-                        alt="Project image"
-                        className="h-full w-full object-cover opacity-[0.9] transition-opacity duration-300 group-hover:opacity-100"
-                        loading="lazy"
-                        decoding="async"
-                      />
-                      <ArrowUpRight className="absolute bottom-4 right-4 h-5 w-5 text-[#d8d2c7] transition-transform group-hover:-translate-y-1 group-hover:translate-x-1 group-hover:text-[#f2c34f]" aria-hidden="true" />
-                    </a>
-                  ))}
-                </div>
-              )}
 
               {!!media.videos.length && (
                 <div className="grid gap-px border-t border-white/[0.08] bg-white/[0.08] lg:grid-cols-2">

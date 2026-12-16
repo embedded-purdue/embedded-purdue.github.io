@@ -1,3 +1,4 @@
+import { isProjectWebsite } from "@/lib/project-website";
 import { z } from "zod";
 import { projectIconKeys } from "@/lib/project-icon-keys";
 
@@ -19,6 +20,10 @@ export const projectSchema = z.object({
   pm: z.string().trim().optional().or(z.literal("")),
   pms: z.array(z.string().trim().min(1)).default([]),
   semester: z.string().trim().optional().or(z.literal("")),
+  websiteUrl: z.string().trim().refine(
+    (value) => !value || isProjectWebsite(value),
+    "Enter a full website address starting with https:// or http://.",
+  ).optional(),
   readmeUrl: z.string().trim().optional().or(z.literal("")),
 });
 

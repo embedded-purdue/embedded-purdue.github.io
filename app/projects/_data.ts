@@ -47,6 +47,7 @@ export type Project = {
   pms?: string[];
   semester?: string;
   readmeUrl?: string;
+  websiteUrl?: string;
 };
 
 const projectIcons: Record<ProjectIconKey, LucideIcon> = {
