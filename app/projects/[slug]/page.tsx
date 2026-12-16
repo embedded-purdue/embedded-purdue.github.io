@@ -1,3 +1,4 @@
+import { isProjectWebsite } from "@/lib/project-website"
 import { existsSync } from "node:fs"
 import Link from "next/link"
 import { notFound } from "next/navigation"
@@ -49,6 +50,7 @@ export default async function ProjectDetailPage({
   if (!meta && !fallback) return notFound()
 
   const title = meta?.title && meta.title !== slug ? meta.title : fallback?.title ?? slug
+  const website = fallback?.websiteUrl?.trim()
   const summary = (meta?.summary ?? fallback?.description) || undefined
   const notes = (await loadMarkdown(slug))?.replace(/^# .+\r?\n+/, "").trim()
   const content = notes && notes.toLowerCase() !== slug && notes !== "This page is currently being developed. Check back later for more information!" ? notes : null
@@ -112,6 +114,18 @@ export default async function ProjectDetailPage({
                 </div>
                 <h1 className="mt-6 text-balance text-[clamp(2.35rem,5.3vw,5.6rem)] font-medium leading-[1.02] tracking-[-0.06em] [overflow-wrap:anywhere]">{title}</h1>
                 {summary && <p className="mt-5 max-w-xl text-base leading-relaxed text-[#c2bfb9] xl:text-lg">{summary}</p>}
+                {website && isProjectWebsite(website) && (
+                  <a
+                    href={website}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="mt-6 inline-flex min-h-11 w-fit items-center gap-3 rounded-sm bg-[#f2c34f] px-5 text-sm font-medium text-black transition-colors hover:bg-[#ffda7a] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
+                  >
+                    Visit project website
+                    <ArrowUpRight size={17} aria-hidden="true" />
+                    <span className="sr-only"> (opens in a new tab)</span>
+                  </a>
+                )}
                 {!!fallback?.pms?.length && (
                   <div className="mt-8 border-t border-white/15 pt-5">
                     <p className={`${label} text-[#aaa59b]`}>Project {fallback.pms.length === 1 ? "lead" : "leads"}</p>

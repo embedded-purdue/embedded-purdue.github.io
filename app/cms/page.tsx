@@ -182,6 +182,7 @@ function collectChangedLabels(
           pm: "PMs",
           semester: "semester",
           readmeUrl: "read more URL",
+          websiteUrl: "project website",
         },
       );
       changes.push(
@@ -878,6 +879,24 @@ export default function CmsPage() {
                             projects: snapshot.projects.map((entry, i) =>
                               i === index
                                 ? { ...entry, readmeUrl: event.target.value }
+                                : entry,
+                            ),
+                          })
+                        }
+                      />
+                    </label>
+                    <label className={labelClass}>
+                      Project website (optional)
+                      <input
+                        type="url"
+                        placeholder="https://example.com"
+                        className={fieldClass}
+                        value={project.websiteUrl || ""}
+                        onChange={(event) =>
+                          updateSnapshot({
+                            projects: snapshot.projects.map((entry, i) =>
+                              i === index
+                                ? { ...entry, websiteUrl: event.target.value }
                                 : entry,
                             ),
                           })

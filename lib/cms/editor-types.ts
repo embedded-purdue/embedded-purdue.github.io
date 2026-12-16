@@ -13,6 +13,7 @@ export type ProjectContent = {
   pms?: string[];
   semester?: string;
   readmeUrl?: string;
+  websiteUrl?: string;
 };
 
 export type TeamSection = "exec" | "committee" | "pm" | "member";
