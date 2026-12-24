@@ -1,4 +1,7 @@
-const endpoint = process.env.NEXT_PUBLIC_CALENDAR_URL;
+import deployment from "./endpoint.json";
+
+// The web app URL is public. Both calendar forms authenticate inside Apps Script.
+const endpoint = process.env.NEXT_PUBLIC_CALENDAR_URL?.trim() || deployment.url;
 export const gold = "text-[#daa000]";
 export const primary =
   "inline-flex min-h-12 items-center justify-center gap-3 bg-[#daa000] px-6 font-medium text-black transition hover:bg-[#f0b820] disabled:opacity-40";

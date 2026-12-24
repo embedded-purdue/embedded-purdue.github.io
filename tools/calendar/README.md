@@ -7,7 +7,7 @@ Everyone visits `https://esap.dev/calendar/`. Each candidate gets their own gene
 1. Create a Google Sheet owned by the recruiting team. Limit access to trusted recruiters. Under **Extensions → Apps Script**, replace the default script with [Code.gs](Code.gs), save and reload the sheet.
 2. Choose **Interviews → Set up calendar** and authorize access. This creates an Interview availability tab. The script owner sends the messages to embedded@purdue.edu, with the candidate as Reply-To.
 3. In Apps Script choose **Deploy → New deployment → Web app**. Execute as the owner and allow **Anyone** including signed-out visitors. Only the password-checked submission endpoint needs public access. If your organization disables anonymous web apps, the shared link will require a different approved host.
-4. Copy the deployment URL ending in `/exec` into the repository Actions **variable** `NEXT_PUBLIC_CALENDAR_URL`. Rebuild Pages from this code. For local testing set the same variable in `.env.local` before starting Next.js. Use a separate test deployment and change INBOX there to a test mailbox before testing live mail.
+4. The live site builds on Vercel. Set the public deployment URL ending in `/exec` in `app/calendar/endpoint.json` and redeploy. A nonempty `NEXT_PUBLIC_CALENDAR_URL` build variable overrides that default. GitHub Actions variables apply only to the Pages build. Never put a password in either setting. For local testing set the same variable in `.env.local` before starting Next.js. Use a separate test deployment and change INBOX there to a test mailbox before testing live mail.
 5. After script edits, update the existing deployment to a new version to keep the URL.
 
 ## Manage access
