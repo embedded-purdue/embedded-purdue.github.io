@@ -25,3 +25,11 @@ Update the bound script and its web app deployment. Reload the private spreadshe
 Open `/calendar/recruiter/`, enter the recruiter password and search by name or email. Choose a candidate to see submitted times. The default zone is Purdue local time. Use **Refresh** for new responses and **Sign out** when finished. These are proposed times, not bookings.
 
 Use one row per email. Reserve column F for the JSON list of UTC timestamps in milliseconds. For an existing spreadsheet, check that F is empty before updating the deployment and label it “Slot timestamps”. Older responses without timestamps are shown in their original Purdue time format.
+
+### Private notes and removal
+
+For an existing sheet, verify column G is unused before updating Apps Script. Label G1 “Recruiter record” and leave G2 onward under script control. Update the existing web app deployment with the new Code.gs version. New sheets reserve G automatically. The dashboard stays read-only until the updated script is deployed.
+
+Select a candidate, enter up to 4,000 characters under **Private notes** and choose **Save notes**. Save an empty field to clear the note. Notes are visible to recruiters and people with spreadsheet access. They are excluded from candidate responses and emails. Save drafts before leaving the page.
+
+**Remove candidate** asks for confirmation, moves the record to **Removed**, and disables candidate access. Availability and notes remain in the private spreadsheet. To return a candidate to **Active**, choose **Restore candidate**, then issue a new password in the spreadsheet. To erase the stored record permanently, a sheet administrator must delete its entire row.

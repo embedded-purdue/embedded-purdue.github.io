@@ -27,10 +27,11 @@ function setupCalendar() {
     "Last emailed",
     "Availability (Purdue time)",
     "Slot timestamps",
+    "Recruiter record",
   ]);
   tab.setFrozenRows(1);
   tab.hideColumns(3);
-  tab.hideColumns(6);
+  tab.hideColumns(6, 2);
   tab.setColumnWidths(1, 5, 225);
 }
 
@@ -57,7 +58,7 @@ function selected_() {
     range.getNumRows() !== 1
   )
     throw Error("Select one candidate row in " + TAB);
-  return range.getSheet().getRange(range.getRow(), 1, 1, 5);
+  return range.getSheet().getRange(range.getRow(), 1, 1, 7);
 }
 
 function fingerprint_(password, name, email) {
@@ -75,7 +76,9 @@ function issuePassword() {
   const row = selected_();
   const password = Utilities.getUuid().replace(/-/g, "");
   const email = locked_(() => {
-    const [name, email] = row.getDisplayValues()[0];
+    const [name, email, , , , , record] = row.getDisplayValues()[0];
+    if (record_(record).archived)
+      throw Error("Restore this candidate in the dashboard first.");
     if (
       !name.trim() ||
       /[\r\n]/.test(name) ||
@@ -115,6 +118,60 @@ function slots_(now) {
   return Array.from({ length: (14 * DAY) / HALF }, (_, i) => first + i * HALF);
 }
 
+function record_(raw) {
+  if (!raw) return { notes: "", archived: false, revision: 0 };
+  const record = JSON.parse(raw);
+  if (
+    typeof record.notes !== "string" ||
+    typeof record.archived !== "boolean" ||
+    !Number.isSafeInteger(record.revision)
+  )
+    throw Error("Invalid recruiter record");
+  return {
+    notes: record.notes,
+    archived: record.archived,
+    revision: record.revision,
+  };
+}
+
+function updateRecord_(tab, rows, input) {
+  const matches = rows
+    .map((row, i) => ({ row, i }))
+    .filter(({ row, i }) => i > 0 && row[1] && row[1] === input.email);
+  if (
+    matches.length !== 1 ||
+    !matches[0].row[0] ||
+    matches[0].row[0] !== input.name
+  )
+    return {
+      error:
+        "Candidate changed or duplicate email. Check the sheet and refresh.",
+    };
+  const { row, i } = matches[0];
+  const record = record_(row[6]);
+  if (record.revision !== input.revision)
+    return {
+      error:
+        "Another recruiter changed this record. Copy any unsaved notes and refresh.",
+    };
+  if (input.action === "saveNotes") {
+    if (typeof input.notes !== "string" || input.notes.length > 4000)
+      return { error: "Use up to 4,000 characters." };
+    record.notes = input.notes;
+  } else {
+    const archived = input.action === "archive";
+    if (record.archived === archived)
+      return { error: "Candidate status changed. Refresh the dashboard." };
+    // Never reactivate the old credential, even if a previous operation was interrupted.
+    tab.getRange(i + 1, 3).clearContent();
+    record.archived = archived;
+  }
+  record.revision++;
+  // JSON keeps user text literal, including notes starting with a spreadsheet formula.
+  tab.getRange(i + 1, 7).setValue(JSON.stringify(record));
+  return { record };
+}
+
 function handle_(input) {
   if (
     !input ||
@@ -122,7 +179,9 @@ function handle_(input) {
     typeof input.password !== "string"
   )
     return { error: "Invalid or expired password." };
-  const dashboard = input.action === "recruiter";
+  const dashboard = ["recruiter", "saveNotes", "archive", "restore"].includes(
+    input.action,
+  );
   if (
     dashboard &&
     PropertiesService.getScriptProperties().getProperty("recruiterHash") !==
@@ -135,14 +194,16 @@ function handle_(input) {
   const tab = book.getSheetByName(TAB);
   const rows = tab.getDataRange().getDisplayValues();
   if (dashboard) {
+    if (input.action !== "recruiter") return updateRecord_(tab, rows, input);
     const candidates = rows
       .slice(1)
       .filter(([name, email]) => name && email)
-      .map(([name, email, , last, summary, raw]) => {
+      .map(([name, email, , last, summary, raw, record]) => {
         const times = raw ? JSON.parse(raw) : [];
         return {
           name,
           email,
+          ...record_(record),
           submitted: !!last,
           times,
           legacy: last && !times.length ? summary || "" : "",
@@ -154,7 +215,8 @@ function handle_(input) {
     ([name, email, hash], i) =>
       i > 0 && hash && hash === fingerprint_(input.password, name, email),
   );
-  if (index < 1) return { error: "Invalid or expired password." };
+  if (index < 1 || record_(rows[index][6]).archived)
+    return { error: "Invalid or expired password." };
   const [name, email, , last, previous] = rows[index];
   const available = slots_(Date.now());
   if (input.action === "open") return { name, available, submitted: !!last };
@@ -214,7 +276,7 @@ function handle_(input) {
 function doPost(event) {
   let result;
   try {
-    if (event.postData.contents.length > 10000) throw Error("Size");
+    if (event.postData.contents.length > 30000) throw Error("Size");
     const input = JSON.parse(event.postData.contents);
     result = locked_(() => handle_(input));
   } catch {

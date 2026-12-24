@@ -20,6 +20,8 @@ function calendar() {
     getRange: (r, c) => ({
       getDisplayValues: () => [data[r - 1]],
       getValue: () => data[r - 1][c - 1],
+      setValue: (v) => (data[r - 1][c - 1] = v),
+      clearContent: () => (data[r - 1][c - 1] = ""),
       getCell: (_, col) => ({
         setValue: (v) => (data[r - 1][col - 1] = v),
         clearContent: () => (data[r - 1][col - 1] = ""),
@@ -73,6 +75,20 @@ function calendar() {
     recruiter() {
       api.issueRecruiterPassword();
       return secret;
+    },
+    change(password, action, revision, notes) {
+      return api.doPost({
+        postData: {
+          contents: JSON.stringify({
+            password,
+            action,
+            revision,
+            notes,
+            name: "Alex",
+            email: "alex@example.com",
+          }),
+        },
+      });
     },
     dashboard(password) {
       return api.doPost({
@@ -172,6 +188,9 @@ test("only current recruiter credentials can read candidate availability", () =>
     submitted: true,
     times,
     legacy: "",
+    notes: "",
+    archived: false,
+    revision: 0,
   });
   assert.equal(result.candidates[1].submitted, false);
   assert.ok(!JSON.stringify(result).includes(data[1][2]));
@@ -179,4 +198,45 @@ test("only current recruiter credentials can read candidate availability", () =>
   assert.ok(dashboard(key).error);
   data[1][5] = "";
   assert.equal(dashboard(replacement).candidates[0].legacy, data[1][4]);
+});
+
+test("private notes reject candidate access, stale edits and duplicate targets", () => {
+  const { issue, post, recruiter, dashboard, change, data, messages } =
+    calendar();
+  const pw = issue(1),
+    key = recruiter(),
+    notes = "=private\nFollow up";
+  for (const action of ["saveNotes", "archive", "restore"])
+    assert.ok(change(pw, action, 0, notes).error);
+  assert.ok(change(key, "saveNotes", 0, "x".repeat(4001)).error);
+  assert.equal(change(key, "saveNotes", 0, notes).record.notes, notes);
+  assert.equal(data[1][6][0], "{");
+  assert.ok(change(key, "saveNotes", 0, "overwrite").error);
+  const opened = post(pw);
+  assert.ok(!("notes" in opened));
+  assert.ok(post(pw, [opened.available[0]]).sent);
+  assert.ok(!messages[0].body.includes("private"));
+  assert.equal(dashboard(key).candidates[0].notes, notes);
+  assert.equal(change(key, "saveNotes", 1, "").record.notes, "");
+  data.push([...data[1]]);
+  assert.ok(change(key, "archive", 2).error);
+});
+test("remove and restore preserve times and notes and revoke old passwords", () => {
+  const { issue, post, recruiter, dashboard, change } = calendar();
+  const pw = issue(1),
+    key = recruiter(),
+    times = post(pw).available.slice(1, 3);
+  post(pw, times);
+  change(key, "saveNotes", 0, "Follow up");
+  assert.equal(change(key, "archive", 1).record.archived, true);
+  assert.throws(() => issue(1), /Restore/);
+  assert.ok(post(pw).error);
+  assert.ok(post(pw, times).error);
+  assert.ok(dashboard(key).candidates[0].archived);
+  assert.equal(change(key, "restore", 2).record.archived, false);
+  assert.ok(post(pw).error);
+  assert.equal(post(issue(1)).name, "Alex");
+  const restored = dashboard(key).candidates[0];
+  assert.equal(restored.notes, "Follow up");
+  assert.deepEqual(restored.times, times);
 });

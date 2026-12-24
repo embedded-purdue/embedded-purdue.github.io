@@ -14,6 +14,12 @@ import {
   half,
 } from "../shared";
 
+const record = z.object({
+  notes: z.string(),
+  revision: z.number().int(),
+  archived: z.boolean(),
+});
+type Action = "saveNotes" | "archive" | "restore";
 const roster = z.object({
   candidates: z.array(
     z.object({
@@ -22,6 +28,7 @@ const roster = z.object({
       submitted: z.boolean(),
       times: z.array(z.number().int()),
       legacy: z.string(),
+      ...record.partial().shape,
     }),
   ),
 });
@@ -113,6 +120,9 @@ function Schedule({
 }
 
 export default function Recruiter() {
+  const [archived, setArchived] = useState(false);
+  const [drafts, setDrafts] = useState<Map<string, string>>(new Map());
+  const [notice, setNotice] = useState("");
   const [key, setKey] = useState("");
   const [people, setPeople] = useState<Candidate[]>();
   const [selected, select] = useState("");
@@ -125,20 +135,88 @@ export default function Recruiter() {
     const timer = setInterval(() => setNow(Date.now()), 30000);
     return () => clearInterval(timer);
   }, []);
+  function discard() {
+    return !drafts.size || window.confirm("Discard unsaved recruiter notes?");
+  }
   function logout() {
+    if (!discard()) return;
+    setArchived(false);
+    setDrafts(new Map());
+    setNotice("");
     setPeople(undefined);
     setKey("");
     select("");
     search("");
     setError("");
   }
+  async function update(candidate: Candidate, action: Action) {
+    const { name, email, revision } = candidate;
+    if (
+      action === "archive" &&
+      !window.confirm(
+        "Remove " +
+          name +
+          " (" +
+          email +
+          ") from active candidates? This revokes their password and keeps notes and availability in Removed.",
+      )
+    )
+      return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const result = z
+        .object({ record })
+        .parse(
+          await send({
+            action,
+            password: key.trim(),
+            name,
+            email,
+            revision,
+            notes: action === "saveNotes" ? drafts.get(email) : undefined,
+          }),
+        );
+      setPeople((prev) =>
+        prev?.map((p) => (p.email === email ? { ...p, ...result.record } : p)),
+      );
+      setDrafts((prev) => {
+        const copy = new Map(prev);
+        copy.delete(email);
+        return copy;
+      });
+      setNotice(
+        action === "saveNotes"
+          ? "Notes saved for " + name + "."
+          : action === "archive"
+            ? name + " removed. Password revoked."
+            : name + " restored. Issue a new password in Google Sheets.",
+      );
+      if (action !== "saveNotes") {
+        select("");
+        search("");
+      }
+    } catch (e) {
+      setError(
+        e instanceof Error && e.constructor === Error
+          ? e.message
+          : "Change could not be verified. Refresh and check the candidate record.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
   async function load() {
+    if (!discard()) return;
+    setNotice("");
     setError("");
     setBusy(true);
     try {
       const { candidates } = roster.parse(
         await send({ action: "recruiter", password: key.trim() }),
       );
+      setDrafts(new Map());
       setPeople(
         candidates.sort(
           (a, b) =>
@@ -149,6 +227,7 @@ export default function Recruiter() {
       setNow(Date.now());
     } catch (e) {
       setPeople(undefined);
+      setDrafts(new Map());
       setError(
         e instanceof Error && e.constructor === Error
           ? e.message
@@ -158,11 +237,14 @@ export default function Recruiter() {
       setBusy(false);
     }
   }
+  const active = people?.filter((p) => !p.archived) ?? [];
   const filtered =
-    people?.filter((p) =>
-      (p.name + " " + p.email)
-        .toLowerCase()
-        .includes(query.trim().toLowerCase()),
+    people?.filter(
+      (p) =>
+        !!p.archived === archived &&
+        (p.name + " " + p.email)
+          .toLowerCase()
+          .includes(query.trim().toLowerCase()),
     ) ?? [];
   const person = filtered.find((p) => p.email === selected) ?? filtered[0];
   return (
@@ -208,7 +290,7 @@ export default function Recruiter() {
           <>
             <div className="mb-6 flex flex-wrap items-center gap-5 text-sm">
               <p className="mr-auto">
-                {people.filter((p) => p.submitted).length} of {people.length}{" "}
+                {active.filter((p) => p.submitted).length} of {active.length}{" "}
                 candidates responded
               </p>
               <select
@@ -247,8 +329,38 @@ export default function Recruiter() {
                 Sign out
               </button>
             </div>
+            {notice && (
+              <p role="status" className="mb-4 text-[#daa000]">
+                {notice}
+              </p>
+            )}
             <div className="grid items-start gap-5 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
               <aside className={border + " min-w-0"}>
+                <div className="flex text-sm">
+                  {[false, true].map((value) => (
+                    <button
+                      key={String(value)}
+                      disabled={busy}
+                      aria-pressed={archived === value}
+                      className={
+                        "flex-1 py-3 " +
+                        (archived === value
+                          ? "bg-[#daa000]/10 text-[#daa000]"
+                          : "text-[#bbb]")
+                      }
+                      onClick={() => {
+                        setArchived(value);
+                        search("");
+                        select("");
+                        setNotice("");
+                      }}
+                    >
+                      {value
+                        ? "Removed (" + (people.length - active.length) + ")"
+                        : "Active (" + active.length + ")"}
+                    </button>
+                  ))}
+                </div>
                 <input
                   type="search"
                   className={field}
@@ -270,7 +382,10 @@ export default function Recruiter() {
                           : "border-transparent")
                       }
                     >
-                      <span className="break-words">{p.name}</span>
+                      <span className="break-words">
+                        {p.name}
+                        {drafts.has(p.email) ? " • Unsaved" : ""}
+                      </span>
                       <span
                         className={
                           "text-xs " + (p.submitted ? gold : "text-[#bbb]")
@@ -287,18 +402,72 @@ export default function Recruiter() {
                   ))}
                   {!person && (
                     <p className="p-4">
-                      {people.length ? "No matches." : "No candidates yet."}
+                      {query
+                        ? "No matches."
+                        : archived
+                          ? "No removed candidates."
+                          : "No active candidates."}
                     </p>
                   )}
                 </div>
               </aside>
               {person && (
-                <Schedule
-                  key={person.email}
-                  candidate={person}
-                  zone={zone}
-                  now={now}
-                />
+                <div className="grid min-w-0 gap-4">
+                  {person.revision === undefined ? (
+                    <p className={border + " p-4"}>
+                      Update the Apps Script deployment to enable notes and
+                      removal.
+                    </p>
+                  ) : (
+                    <section className={border + " grid gap-3 p-5"}>
+                      <label className="grid gap-3">
+                        <span className={eyebrow}>
+                          Private notes · {person.name}
+                        </span>
+                        <textarea
+                          rows={3}
+                          maxLength={4000}
+                          disabled={busy}
+                          placeholder="Add context for the recruiting team"
+                          className={field + " py-3"}
+                          value={drafts.get(person.email) ?? person.notes ?? ""}
+                          onChange={(e) => {
+                            const copy = new Map(drafts);
+                            if (e.target.value === person.notes)
+                              copy.delete(person.email);
+                            else copy.set(person.email, e.target.value);
+                            setDrafts(copy);
+                            setNotice("");
+                          }}
+                        />
+                      </label>
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <button
+                          disabled={busy || !drafts.has(person.email)}
+                          className={primary}
+                          onClick={() => update(person, "saveNotes")}
+                        >
+                          Save notes
+                        </button>
+                        <button
+                          className="text-sm text-red-300 disabled:opacity-40"
+                          disabled={busy || drafts.has(person.email)}
+                          onClick={() =>
+                            update(person, archived ? "restore" : "archive")
+                          }
+                        >
+                          {archived ? "Restore candidate" : "Remove candidate"}
+                        </button>
+                      </div>
+                    </section>
+                  )}
+                  <Schedule
+                    key={person.email}
+                    candidate={person}
+                    zone={zone}
+                    now={now}
+                  />
+                </div>
               )}
             </div>
           </>
