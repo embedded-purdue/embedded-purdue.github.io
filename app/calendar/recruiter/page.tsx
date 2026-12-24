@@ -26,7 +26,13 @@ const roster = z.object({
       name: z.string(),
       email: z.string(),
       submitted: z.boolean(),
-      times: z.array(z.number().int()),
+      times: z.array(
+        z
+          .union([z.number().int(), z.tuple([z.number(), z.number()])])
+          .transform((t): [number, number] =>
+            typeof t === "number" ? [t, t + half] : t,
+          ),
+      ),
       legacy: z.string(),
       ...record.partial().shape,
     }),
@@ -46,10 +52,10 @@ function Schedule({
 }) {
   const f = useMemo(() => formatters(zone), [zone]);
   const [past, setPast] = useState(false);
-  const days = new Map<string, number[]>();
+  const days = new Map<string, [number, number][]>();
   for (const t of candidate.times) {
-    if (t < now !== past) continue;
-    const day = f.day(t);
+    if (t[1] <= now !== past) continue;
+    const day = f.day(t[0]);
     if (!days.has(day)) days.set(day, []);
     days.get(day)!.push(t);
   }
@@ -86,13 +92,13 @@ function Schedule({
                     : "text-[#aaa]")
                 }
               >
-                {label} ({candidate.times.filter((t) => t < now === !!i).length}
-                )
+                {label} (
+                {candidate.times.filter((t) => t[1] <= now === !!i).length})
               </button>
             ))}
           </div>
           <p className="mt-5 text-xs text-[#bdb8af]">
-            30-minute slots · {zone.replaceAll("_", " ")} · 24-hour clock
+            Availability · {zone.replaceAll("_", " ")} · 24-hour clock
           </p>
           {!days.size && (
             <p className="mt-6">No {past ? "past" : "upcoming"} times.</p>
@@ -101,13 +107,13 @@ function Schedule({
             <div key={date} className="mt-6">
               <h3 className={eyebrow}>{date}</h3>
               <ul className="mt-3 flex flex-wrap gap-2">
-                {slots.map((t) => (
+                {slots.map(([t, end]) => (
                   <li
                     key={t}
                     className="border border-[#daa000]/30 bg-[#daa000]/5 px-3 py-2 font-mono text-sm text-[#f1c75a]"
                   >
-                    {f.time(t)} – {f.time(t + half)}
-                    {f.day(t + half) !== date ? " (+1 day)" : ""}
+                    {f.time(t)} – {f.time(end)}
+                    {f.day(end) !== date ? " (" + f.day(end) + ")" : ""}
                   </li>
                 ))}
               </ul>
@@ -166,18 +172,16 @@ export default function Recruiter() {
     setError("");
     setNotice("");
     try {
-      const result = z
-        .object({ record })
-        .parse(
-          await send({
-            action,
-            password: key.trim(),
-            name,
-            email,
-            revision,
-            notes: action === "saveNotes" ? drafts.get(email) : undefined,
-          }),
-        );
+      const result = z.object({ record }).parse(
+        await send({
+          action,
+          password: key.trim(),
+          name,
+          email,
+          revision,
+          notes: action === "saveNotes" ? drafts.get(email) : undefined,
+        }),
+      );
       setPeople((prev) =>
         prev?.map((p) => (p.email === email ? { ...p, ...result.record } : p)),
       );
@@ -395,8 +399,8 @@ export default function Recruiter() {
                           ? "Awaiting response"
                           : p.legacy
                             ? "Submitted"
-                            : p.times.filter((t) => t >= now).length +
-                              " upcoming slots"}
+                            : p.times.filter((t) => t[1] > now).length +
+                              " upcoming blocks"}
                       </span>
                     </button>
                   ))}

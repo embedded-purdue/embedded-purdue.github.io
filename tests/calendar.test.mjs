@@ -240,3 +240,68 @@ test("remove and restore preserve times and notes and revoke old passwords", () 
   assert.equal(restored.notes, "Follow up");
   assert.deepEqual(restored.times, times);
 });
+
+test("custom minutes survive confirmation, email and recruiter lookup", () => {
+  const { issue, post, messages, dashboard, recruiter } = calendar();
+  const key = issue(1);
+  const { windowStart, windowEnd, available } = post(key);
+  const t =
+    Math.floor(windowStart / 86400000) * 86400000 +
+    86400000 +
+    9 * 3600000 +
+    45 * 60000;
+  for (const invalid of [
+    t + 1000,
+    String(t),
+    Math.ceil(windowEnd / 60000) * 60000 + 60000,
+    Math.floor(windowStart / 60000) * 60000,
+  ]) {
+    assert.ok(post(key, [invalid]).error);
+  }
+  const times = [available[0], t, t + 37 * 60000];
+  assert.ok(post(key, times).sent);
+  assert.deepEqual(dashboard(recruiter()).candidates[0].times, times);
+  assert.ok(messages[0].body.includes(new Date(t).toISOString()));
+  assert.ok(messages[0].body.includes(new Date(t + 1800000).toISOString()));
+});
+
+test("variable-length blocks preserve both endpoints in the sheet, dashboard and email", () => {
+  const { api, issue, post, recruiter, dashboard, messages, data } = calendar();
+  const password = issue(1);
+  const { available, supportsBlocks } = post(password);
+  assert.ok(supportsBlocks);
+  const submit = (blocks) =>
+    api.doPost({
+      postData: {
+        contents: JSON.stringify({ action: "confirm", password, blocks }),
+      },
+    });
+  const a = available[5] + 15 * 60000,
+    b = a + 157 * 60000;
+  for (const invalid of [
+    [],
+    [[a, a]],
+    [[b, a]],
+    [[a, b + 1]],
+    [
+      [a, b],
+      [a + 60000, b + 60000],
+    ],
+    [[a, b + 15 * 86400000]],
+    [[a]],
+    ["bad"],
+  ])
+    assert.ok(submit(invalid).error);
+  assert.equal(messages.length, 0);
+  const blocks = [
+    [a, b],
+    [b + 60000, b + 8 * 60000],
+  ];
+  assert.ok(submit([...blocks].reverse()).sent);
+  assert.ok(submit(blocks).sent);
+  assert.equal(messages.length, 1);
+  assert.deepEqual(JSON.parse(data[1][5]), blocks);
+  assert.deepEqual(dashboard(recruiter()).candidates[0].times, blocks);
+  for (const t of blocks.flat())
+    assert.ok(messages[0].body.includes(new Date(t).toISOString()));
+});

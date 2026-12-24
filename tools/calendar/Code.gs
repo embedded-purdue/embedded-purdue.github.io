@@ -218,29 +218,69 @@ function handle_(input) {
   if (index < 1 || record_(rows[index][6]).archived)
     return { error: "Invalid or expired password." };
   const [name, email, , last, previous] = rows[index];
-  const available = slots_(Date.now());
-  if (input.action === "open") return { name, available, submitted: !!last };
-  const times = input.times;
-  const allowed = new Set(available);
+  const now = Date.now();
+  const available = slots_(now);
+  if (input.action === "open")
+    return {
+      name,
+      available,
+      submitted: !!last,
+      supportsBlocks: true,
+      windowStart: now,
+      windowEnd: now + 14 * DAY,
+    };
+  // Older clients send individual half-hour starts. New clients send exact ranges.
+  const legacy = input.blocks === undefined;
+  const times = legacy ? input.times : input.blocks;
+  const valid = (t) =>
+    Number.isSafeInteger(t) &&
+    t % 60000 === 0 &&
+    t > now &&
+    t <= now + 14 * DAY;
+  const invalid = {
+    error: "Choose valid future times within the next 14 days.",
+  };
   if (
     input.action !== "confirm" ||
     !Array.isArray(times) ||
-    times.length < 1 ||
-    times.length > allowed.size ||
-    new Set(times).size !== times.length ||
-    times.some((t) => !allowed.has(t))
+    !times.length ||
+    times.length > available.length
   )
-    return {
-      error:
-        "One or more times are unavailable. Sign in again to refresh the calendar.",
-    };
-  const summary = times
-    .sort((a, b) => a - b)
+    return invalid;
+  if (legacy) {
+    if (new Set(times).size !== times.length || times.some((t) => !valid(t)))
+      return invalid;
+    times.sort((a, b) => a - b);
+  } else {
+    if (
+      times.some(
+        (pair) =>
+          !Array.isArray(pair) ||
+          pair.length !== 2 ||
+          !pair.every(valid) ||
+          pair[1] <= pair[0],
+      )
+    )
+      return invalid;
+    times.sort((a, b) => a[0] - b[0]);
+    if (times.some(([start], i) => i > 0 && start < times[i - 1][1]))
+      return invalid;
+  }
+  const ranges = legacy ? times.map((t) => [t, t + HALF]) : times;
+  const summary = ranges
     .map(
-      (t) =>
-        Utilities.formatDate(new Date(t), EASTERN, "EEE, MMM d, yyyy HH:mm") +
+      ([start, end]) =>
+        Utilities.formatDate(
+          new Date(start),
+          EASTERN,
+          "EEE, MMM d, yyyy HH:mm z",
+        ) +
         " – " +
-        Utilities.formatDate(new Date(t + HALF), EASTERN, "HH:mm z"),
+        Utilities.formatDate(
+          new Date(end),
+          EASTERN,
+          "EEE, MMM d, yyyy HH:mm z",
+        ),
     )
     .join("\n");
   if (last && previous === summary) return { sent: true };
