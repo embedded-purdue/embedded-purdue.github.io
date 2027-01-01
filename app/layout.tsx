@@ -6,10 +6,16 @@ import { Analytics } from "@vercel/analytics/next";
 import { Suspense } from "react";
 import "./globals.css";
 
+const siteUrl = new URL(process.env.NEXT_PUBLIC_SITE_URL || "https://esap.dev");
+const teamPhoto = {
+  url: "/site-media/team.jpg",
+  width: 1800,
+  height: 1012,
+  alt: "Embedded Systems @ Purdue team photo",
+};
+
 export const metadata: Metadata = {
-  metadataBase: new URL(
-    process.env.NEXT_PUBLIC_SITE_URL || "https://embedded-purdue.github.io"
-  ),
+  metadataBase: siteUrl,
   title: {
     default: "Embedded Systems @ Purdue",
     template: "%s • Embedded Systems @ Purdue",
@@ -20,13 +26,15 @@ export const metadata: Metadata = {
     title: "Embedded Systems @ Purdue",
     description:
       "Purdue’s community for embedded systems, hardware, and software innovation.",
-    url: process.env.NEXT_PUBLIC_SITE_URL || "https://embedded-purdue.github.io",
+    url: siteUrl,
+    images: [teamPhoto],
     siteName: "Embedded Systems @ Purdue",
     type: "website",
     locale: "en_US",
   },
   twitter: {
     card: "summary_large_image",
+    images: [teamPhoto],
     title: "Embedded Systems @ Purdue",
     description:
       "Join Purdue’s embedded systems club to learn, build, and innovate.",
